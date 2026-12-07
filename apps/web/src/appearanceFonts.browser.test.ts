@@ -40,8 +40,9 @@ describe("applyAppearanceFontVariables", () => {
     };
     try {
       applyAppearanceFontVariables(root, { ...preferences, separate: false });
-      expect(composerFontSize()).toBe("17.5px");
-      expect(touchComposerFontSize()).toBe("17.5px");
+      // Fork: the root sits one pixel under the setting, so 19px * 0.875.
+      expect(composerFontSize()).toBe("16.625px");
+      expect(touchComposerFontSize()).toBe("16.625px");
 
       applyAppearanceFontVariables(root, { ...preferences, separate: true });
       expect(composerFontSize()).toBe("14px");

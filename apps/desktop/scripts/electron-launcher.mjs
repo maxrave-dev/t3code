@@ -147,6 +147,46 @@ const developmentEnvironmentFilePath = NodePath.join(
   "dev-environment.sh",
 );
 
+/**
+ * Fork: Electron names the app after the package.json beside its entry, and macOS
+ * safeStorage keys its Keychain item by that name. Launching main.cjs directly names
+ * the app "Electron", so it cannot decrypt the catalog the packaged app ("t3code")
+ * wrote in a shared T3 home. A manifest directory gives dev the same name.
+ */
+// Without a version Electron reports its own (44.x), and SSH hosts then try to install that t3.
+function resolveDevelopmentAppVersion() {
+  try {
+    const tag = NodeChildProcess.execFileSync(
+      "git",
+      ["describe", "--tags", "--abbrev=0", "--match", "v[0-9]*", "--exclude", "*-*"],
+      { cwd: desktopDir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
+    );
+    return tag.trim().replace(/^v/, "");
+  } catch {
+    return readJson(NodePath.join(desktopDir, "package.json")).version;
+  }
+}
+
+export function ensureDevelopmentAppManifest() {
+  const manifestDir = NodePath.join(desktopDir, ".electron-runtime", "app");
+  const manifest = `${JSON.stringify(
+    {
+      name: "t3code",
+      version: resolveDevelopmentAppVersion(),
+      private: true,
+      main: "../../dist-electron/main.cjs",
+    },
+    null,
+    2,
+  )}\n`;
+  NodeFS.mkdirSync(manifestDir, { recursive: true });
+  const manifestPath = NodePath.join(manifestDir, "package.json");
+  if (!NodeFS.existsSync(manifestPath) || NodeFS.readFileSync(manifestPath, "utf8") !== manifest) {
+    NodeFS.writeFileSync(manifestPath, manifest);
+  }
+  return manifestDir;
+}
+
 function writeDevelopmentEnvironmentScript() {
   NodeFS.mkdirSync(NodePath.dirname(developmentEnvironmentFilePath), { recursive: true });
   NodeFS.writeFileSync(
@@ -158,7 +198,7 @@ function writeDevelopmentEnvironmentScript() {
 export function writeDevelopmentLauncherScript(targetBinaryPath, electronBinaryPath) {
   const script = makeDevelopmentLauncherScript({
     electronBinaryPath,
-    mainEntryPath: NodePath.join(desktopDir, "dist-electron", "main.cjs"),
+    mainEntryPath: ensureDevelopmentAppManifest(),
     desktopRoot: desktopDir,
     environmentFilePath: developmentEnvironmentFilePath,
   });

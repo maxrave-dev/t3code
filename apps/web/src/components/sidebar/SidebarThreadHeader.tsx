@@ -16,6 +16,8 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 export interface SidebarThreadHeaderProps {
   hasProjects: boolean;
   projectScope: ReactNode;
+  /** Labelled navigation rows between search and the project list. */
+  navigation?: ReactNode;
   onNewThread: (event: ReactMouseEvent) => void;
   newThreadDisabled: boolean;
   newThreadShortcutLabel: string | null | undefined;
@@ -34,6 +36,7 @@ export interface SidebarThreadHeaderProps {
 export function SidebarThreadHeader({
   hasProjects,
   projectScope,
+  navigation,
   onNewThread,
   newThreadDisabled,
   newThreadShortcutLabel,
@@ -57,9 +60,9 @@ export function SidebarThreadHeader({
     : gt("New thread");
 
   return (
-    <div className="flex items-center gap-1">
-      <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-within:bg-sidebar-row-hover focus-within:text-sidebar-foreground focus-within:ring-1 focus-within:ring-inset focus-within:ring-ring/70">
-        <SearchIcon className="size-4 shrink-0 text-(--sidebar-icon-color)" />
+    <div className="flex flex-col gap-1">
+      <div className="flex h-8 min-w-0 items-center gap-2 rounded-lg bg-sidebar-control-surface px-2.5 py-1.5 text-xs text-sidebar-muted-foreground focus-within:text-sidebar-foreground focus-within:ring-1 focus-within:ring-inset focus-within:ring-ring/70">
+        <SearchIcon className="size-3.5 shrink-0 text-(--sidebar-icon-color)" />
         <SidebarInput
           ref={searchInputRef}
           nativeInput
@@ -96,7 +99,11 @@ export function SidebarThreadHeader({
           </Button>
         ) : null}
       </div>
-      <div className="flex shrink-0 items-center">
+      {navigation}
+      <div className="mt-1.5 flex items-center gap-0.5 border-t border-sidebar-border pt-2 ps-(--sidebar-row-content-inset)">
+        <span className="min-w-0 flex-1 truncate text-xs font-medium text-sidebar-muted-foreground">
+          {gt("Projects", { $context: "sidebar section listing the user's projects" })}
+        </span>
         {hasProjects ? projectScope : null}
         <SidebarHeaderIconButton
           label={gt("New thread")}

@@ -138,6 +138,7 @@ async function runDevElectronStartup({
       NodeOS: { platform: () => "linux" },
       NodePath,
       desktopDir,
+      ensureDevelopmentAppManifest: () => `${desktopDir}/.electron-runtime/app`,
       resolveDevProtocolClient: () => null,
       resolveElectronLaunchCommand: (args) => ({ electronPath: "electron", args }),
       waitForResources: async () => undefined,

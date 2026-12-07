@@ -224,6 +224,51 @@ function SidebarUtilityItem({
   );
 }
 
+/** Pull requests and Issues as labelled rows under search, where Orca keeps Tasks. */
+export const SidebarPrimaryNav = memo(function SidebarPrimaryNav() {
+  const navigate = useNavigate();
+  const gt = useGT();
+  const { isMobile, setOpenMobile } = useSidebar();
+  const pullRequestsSupported = usePullRequestsSupported();
+  const issuesSupported = useIssuesSupported();
+  if (!pullRequestsSupported && !issuesSupported) return null;
+  const closeMobileSidebar = () => {
+    if (isMobile) setOpenMobile(false);
+  };
+  return (
+    <SidebarMenu>
+      {pullRequestsSupported ? (
+        <SidebarMenuItem>
+          <SidebarMenuButton
+            size="sm"
+            onClick={() => {
+              closeMobileSidebar();
+              void navigate({ to: "/pull-requests", search: readPullRequestListPreferences() });
+            }}
+          >
+            <PullRequestGlyph.pullRequest />
+            <span>{gt("Pull requests")}</span>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+      ) : null}
+      {issuesSupported ? (
+        <SidebarMenuItem>
+          <SidebarMenuButton
+            size="sm"
+            onClick={() => {
+              closeMobileSidebar();
+              void navigate({ to: "/issues", search: readIssueListPreferences() });
+            }}
+          >
+            <IssueGlyph.issue />
+            <span>{gt("Issues", { $context: "sidebar link to the list of issues" })}</span>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+      ) : null}
+    </SidebarMenu>
+  );
+});
+
 const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   const navigate = useNavigate();
   const navigateToMainApp = useNavigateToMainApp();
@@ -232,23 +277,10 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   const isOnUtilityPage = useLocation({
     select: (location) => isSidebarUtilityPage(location.pathname),
   });
-  const pullRequestsSupported = usePullRequestsSupported();
-  const issuesSupported = useIssuesSupported();
   const closeMobileSidebar = () => {
     if (isMobile) {
       setOpenMobile(false);
     }
-  };
-  const handlePullRequestsClick = () => {
-    closeMobileSidebar();
-    void navigate({
-      to: "/pull-requests",
-      search: readPullRequestListPreferences(),
-    });
-  };
-  const handleIssuesClick = () => {
-    closeMobileSidebar();
-    void navigate({ to: "/issues", search: readIssueListPreferences() });
   };
   const handleSettingsClick = () => {
     closeMobileSidebar();
@@ -285,20 +317,6 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
             label={gt("Settings")}
             onClick={handleSettingsClick}
           />
-          {pullRequestsSupported ? (
-            <SidebarUtilityItem
-              icon={<PullRequestGlyph.pullRequest />}
-              label={gt("Pull requests")}
-              onClick={handlePullRequestsClick}
-            />
-          ) : null}
-          {issuesSupported ? (
-            <SidebarUtilityItem
-              icon={<IssueGlyph.issue />}
-              label={gt("Issues", { $context: "sidebar link to the list of issues" })}
-              onClick={handleIssuesClick}
-            />
-          ) : null}
           <SidebarUtilityItem
             icon={<ChartNoAxesColumnIcon />}
             label={gt("Usage")}

@@ -141,6 +141,7 @@ import { observeVisibleAnimation } from "~/lib/visibleAnimation";
 import { useThreadHasUnsentDraft } from "../../composerDraftStore";
 import { ThreadDetailsIssueRows } from "../chat/ThreadDetailsIssueRows";
 import { IssueGlyph, issueStatePresentation } from "../issue/issuePresentation";
+import { SIDEBAR_TREE_ROW_DIVIDER } from "./SidebarWorktreeHeader";
 import { useThreadIntentPrefetch } from "./useThreadIntentPrefetch";
 
 // The fields thread rows show. Provider status pushes refresh `checkedAt`,
@@ -805,6 +806,16 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
 
   const isUnread = hasUnseenCompletion({ ...thread, lastVisitedAt });
   const status = resolveSidebarRowStatus({ ...thread, lastVisitedAt });
+  const folderStatusDotClassName =
+    variantAction === "unsettle"
+      ? "bg-sidebar-muted-foreground/40"
+      : status === "failed" || status === "limited"
+        ? "bg-error"
+        : status === "approval" || status === "input" || status === "request"
+          ? "bg-info"
+          : status === "ready"
+            ? "bg-success"
+            : "bg-warning";
   const lastVisitedDate = lastVisitedAt === undefined ? null : parseTimestampDate(lastVisitedAt);
   const wokeAtDate = props.wokeAt === null ? null : parseTimestampDate(props.wokeAt);
   const isWoke =
@@ -1115,7 +1126,8 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
     <span
       ref={isRegeneratingTitle ? observeVisibleAnimation : undefined}
       className={cn(
-        "min-w-0 flex-1 text-start text-sm transition-opacity motion-reduce:transition-none",
+        "min-w-0 flex-1 text-start transition-opacity motion-reduce:transition-none",
+        variant === "folder" || variant === "folder-multiline" ? "text-xs" : "text-sm",
         shouldRecede ? "font-normal" : "font-medium",
         isRegeneratingTitle
           ? "relative truncate text-muted-foreground"
@@ -1344,6 +1356,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
         {...(fileDropHandlers ?? {})}
         className={cn(
           "list-none [content-visibility:auto] [contain-intrinsic-size:auto_--spacing(9)]",
+          inFolder && cn("[contain-intrinsic-size:auto_--spacing(7)]", SIDEBAR_TREE_ROW_DIVIDER),
           metaLine !== null && multiline && "[contain-intrinsic-size:auto_--spacing(13.5)]",
           sortable?.isDragging && "relative z-20",
         )}
@@ -1366,9 +1379,9 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                 rowSurfaceClassName,
                 multiline
                   ? "flex flex-col justify-center px-2.5 py-1.5"
-                  : "flex h-9 items-center gap-2.5 px-2.5",
-                // Lines titles up with the folder name, past its chevron and icon.
-                inFolder && "ps-9",
+                  : inFolder
+                    ? "flex h-7 items-center gap-2 px-2.5"
+                    : "flex h-9 items-center gap-2.5 px-2.5",
               )}
               onClick={handleClick}
               onPointerEnter={intentPrefetch.onPointerEnter}
@@ -1395,6 +1408,12 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                 ) : null}
               </span>
             )}
+            {inFolder ? (
+              <span
+                aria-hidden
+                className={cn("size-1.5 shrink-0 rounded-full", folderStatusDotClassName)}
+              />
+            ) : null}
             {draftIndicator}
             {title}
             {multiline ? titleLineIcons : null}

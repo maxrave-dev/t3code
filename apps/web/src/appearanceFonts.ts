@@ -98,7 +98,9 @@ export function applyAppearanceFontVariables(
     root.style.setProperty("--list-marker-sans", `${(markerWidth / PROBE_FONT_SIZE).toFixed(3)}em`);
   }
 
-  root.style.fontSize = `${clampInterfaceFontSize(preferences.sizeInterface)}px`;
+  // Fork: one pixel under the shared setting, so the whole app sits at the Orca-like sidebar's density
+  // while the original app reading the same setting keeps its size.
+  root.style.fontSize = `${clampInterfaceFontSize(preferences.sizeInterface) - 1}px`;
   root.style.setProperty(
     "--font-size-prompt",
     preferences.separate ? `${clampPromptFontSize(preferences.sizePrompt)}px` : "var(--text-sm)",

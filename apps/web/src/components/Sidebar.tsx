@@ -258,7 +258,11 @@ import {
   useComboboxFilter,
 } from "./ui/combobox";
 import { SidebarContent, SidebarGroup, useSidebar } from "./ui/sidebar";
-import { SidebarChromeFooter, SidebarChromeHeader } from "./sidebar/SidebarChrome";
+import {
+  SidebarChromeFooter,
+  SidebarChromeHeader,
+  SidebarPrimaryNav,
+} from "./sidebar/SidebarChrome";
 import { SidebarHeaderIconButton, SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
 import { TooltipScrollDismissArea } from "./ui/tooltip";
 import {
@@ -284,6 +288,8 @@ import {
   SidebarProjectFolderHeader,
   sidebarFolderRowId,
 } from "./sidebar/SidebarProjectFolderHeader";
+import { SidebarSettledToggle, SidebarWorktreeGroup } from "./sidebar/SidebarWorktreeHeader";
+import { groupThreadsByWorktree } from "./sidebar/worktreeGroups";
 import {
   SidebarDragBoundary,
   SidebarSectionHeader,
@@ -542,10 +548,22 @@ function useSidebarThreads(input: {
   const visibleWorkingThreads = workingShelfExpanded
     ? workingThreads
     : routeThreadOnly(workingThreads, routeRowThreadKey);
+  // Fork: settled threads stay in their project folder, folded under each worktree.
+  const settledByProjectKey = new Map(
+    folderGroups === null
+      ? []
+      : groupSidebarThreadsByProject(folderGroups, settledThreads, () => false).map(
+          (folder) => [folder.group.projectKey, folder.threads] as const,
+        ),
+  );
   const projectFolders =
     folderGroups === null
       ? null
-      : groupSidebarThreadsByProject(folderGroups, activeThreads, keepEmpty).map((folder) => {
+      : groupSidebarThreadsByProject(
+          folderGroups,
+          activeThreads,
+          (group) => keepEmpty(group) || settledByProjectKey.has(group.projectKey),
+        ).map((folder) => {
           const collapsed = !resolveProjectExpanded(
             projectExpandedById,
             sidebarFolderExpansionKeys(folder.group),
@@ -560,16 +578,19 @@ function useSidebarThreads(input: {
             hiddenThreads: collapsed
               ? folder.threads.filter((thread) => threadShellKey(thread) !== routeRowThreadKey)
               : EMPTY_THREADS,
+            settledThreads: collapsed
+              ? EMPTY_THREADS
+              : (settledByProjectKey.get(folder.group.projectKey) ?? EMPTY_THREADS),
           };
         });
   const orderedThreads = [
     ...pinnedThreads,
     ...(projectFolders === null
       ? activeThreads
-      : projectFolders.flatMap((folder) => folder.threads)),
+      : projectFolders.flatMap((folder) => [...folder.threads, ...folder.settledThreads])),
     ...visibleWorkingThreads,
     ...visibleSnoozedThreads,
-    ...renderedSettledThreads,
+    ...(projectFolders === null ? renderedSettledThreads : EMPTY_THREADS),
   ];
   const sectionByThreadKey = new Map<string, SidebarSection>();
   for (const [list, section] of [
@@ -1008,7 +1029,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       );
     },
   });
-  const boringSidebarEnabled = useClientSettings((settings) => settings.boringSidebarEnabled);
+  // Fork: the Orca layout always groups by project, whatever the shared Labs setting says.
+  const boringSidebarEnabled = true;
   const folderRowsMultiline = useClientSettings((settings) => settings.boringSidebarMultilineRows);
   const newThreadContext = useHandleNewThread();
   // Row callbacks capture only the handler; the rest of the context changes with the route.
@@ -1179,6 +1201,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   }, [clearSelection, revealWidensScope, setPersistedProjectScopeKeys]);
   const revealActiveRow = useActiveRowReveal(routeReveal, routeRowThreadKey, routeKeyInPlace);
   const [departingThreadKey, setDepartingThreadKey] = useState<string | null>(null);
+  const [expandedSettledWorktrees, setExpandedSettledWorktrees] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const toggleSettledWorktree = (key: string) =>
+    setExpandedSettledWorktrees((current) => {
+      const next = new Set(current);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
   if (departingThreadKey !== null && departingThreadKey !== routeThreadKey) {
     setDepartingThreadKey(null);
   }
@@ -2027,6 +2058,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (snoozedThreads.length > 0) {
       items.push({ kind: "marker", marker: "snoozed-header" });
       items.push(...rowsOf(visibleSnoozedThreads, "snoozed"));
+    }
+    // Fork: folders list loaded settled threads themselves; the shelf only offers older ones.
+    if (projectFolders !== null) {
+      if (settledCount > settledThreads.length) {
+        items.push({ kind: "marker", marker: "settled-header" });
+      }
+      return items;
     }
     items.push({ kind: "marker", marker: "settled-header" });
     const settledRows = rowsOf(renderedSettledThreads, "settled");
@@ -3094,6 +3132,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           <SidebarGroup className="z-[1]">
             <SidebarThreadHeader
               hasProjects={projectGroups.length > 0}
+              navigation={<SidebarPrimaryNav />}
               projectScope={
                 <Combobox
                   items={projectScopeItems}
@@ -3631,25 +3670,73 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         continue;
                       }
                       if (projectFolders !== null && item.marker === "active-placeholder") {
-                        for (const folder of projectFolders) {
+                        for (const [folderIndex, folder] of projectFolders.entries()) {
                           items.push(
                             <SidebarProjectFolderHeader
                               key={`project-folder:${folder.group.projectKey}`}
                               group={folder.group}
                               collapsed={folder.collapsed}
                               hiddenThreads={folder.hiddenThreads}
+                              divided={folderIndex > 0}
                               onToggle={toggleProjectFolder}
                               onNewThread={startThreadInProjectFolder}
                               onContextMenu={handleProjectFolderContextMenu}
                             />,
                           );
-                          for (const thread of folder.threads) {
+                          for (const [worktreeIndex, worktree] of groupThreadsByWorktree([
+                            ...folder.threads,
+                            ...folder.settledThreads,
+                          ]).entries()) {
+                            const isRoute = (thread: EnvironmentThreadShell) =>
+                              threadShellKey(thread) === routeRowThreadKey;
+                            const active = worktree.threads.some(isRoute);
+                            const settled = worktree.threads.filter((thread) =>
+                              settledThreadKeys.has(threadShellKey(thread)),
+                            );
+                            const settledKey = `${folder.group.projectKey}:${worktree.key}`;
+                            const showSettled =
+                              expandedSettledWorktrees.has(settledKey) || settled.some(isRoute);
+                            const rows = [
+                              ...worktree.threads
+                                .filter((thread) => !settledThreadKeys.has(threadShellKey(thread)))
+                                .map((thread) => ({ thread, section: "active" as const })),
+                              ...(settled.length > 0 ? [null] : []),
+                              ...(showSettled
+                                ? settled.map((thread) => ({ thread, section: "settled" as const }))
+                                : []),
+                            ];
                             items.push(
-                              renderThreadRow(
-                                thread,
-                                "active",
-                                sidebarFolderRowId(folder.group.projectKey),
-                              ),
+                              <SidebarWorktreeGroup
+                                key={`worktree:${folder.group.projectKey}:${worktree.key}`}
+                                worktreePath={worktree.worktreePath}
+                                branch={worktree.branch}
+                                pullRequestNumber={worktree.pullRequest?.number ?? null}
+                                environmentKey={worktree.environmentId}
+                                environmentLabel={
+                                  showProjectEnvironments
+                                    ? (environmentLabelById.get(worktree.environmentId) ?? null)
+                                    : null
+                                }
+                                active={active}
+                                divided={worktreeIndex > 0}
+                              >
+                                {rows.map((row) =>
+                                  row === null ? (
+                                    <SidebarSettledToggle
+                                      key={`worktree-settled:${settledKey}`}
+                                      count={settled.length}
+                                      expanded={showSettled}
+                                      onToggle={() => toggleSettledWorktree(settledKey)}
+                                    />
+                                  ) : (
+                                    renderThreadRow(
+                                      row.thread,
+                                      row.section,
+                                      sidebarFolderRowId(folder.group.projectKey),
+                                    )
+                                  ),
+                                )}
+                              </SidebarWorktreeGroup>,
                             );
                           }
                         }
@@ -3734,8 +3821,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               className={cn(
                                 workingThreads.length + snoozedThreads.length === 0 && "mt-auto",
                               )}
-                              label={gt("Settled", { $context: "sidebar section" })}
-                              count={settledCount}
+                              label={
+                                projectFolders !== null
+                                  ? gt("Older settled", { $context: "sidebar section" })
+                                  : gt("Settled", { $context: "sidebar section" })
+                              }
+                              count={
+                                projectFolders !== null
+                                  ? settledCount - settledThreads.length
+                                  : settledCount
+                              }
                               dragging={from !== null}
                               isDropTarget={dragTargetSection === "settled"}
                               toggle={{
